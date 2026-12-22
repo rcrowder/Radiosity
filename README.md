@@ -45,9 +45,9 @@ make
 ./radiosity -C             # shorthand for --columns
 ```
 
-`--columns` replaces the Cornell Box with a closed room holding six stone columns, topped by the five Platonic solids and the Utah teapot. `--teapot` has no effect in this scene.
+`--columns` replaces the Cornell Box with a scene modelled on the Arvo & Kirk image from the cover of *An Introduction to Ray Tracing* (Glassner 1989): two rows of three stone columns on a blue floor, topped by the five Platonic solids and the Utah teapot. Surfaces are diffuse, so the original's mirror reflections are not reproduced. `--teapot` has no effect in this scene.
 
-The form-factor matrix needs 4·n² bytes for n patches. `--columns` uses about 5,200 patches (110 MB), but `--columns --disc-mesh` produces about 31,300, which needs roughly 4 GB of RAM to solve. Add `-n` to view that mesh without solving.
+The form-factor matrix needs 4·n² bytes for n patches. `--columns` uses about 6,700 patches (180 MB). Do not solve `--columns --disc-mesh`: it produces about 95,800 patches, which would need roughly 37 GB of RAM. Add `-n` to view that mesh without solving.
 
 `--no-radiosity` skips the hemicube computation and progressive refinement entirely, colouring each patch with its material reflectance. This is useful for quickly inspecting mesh topology with the `w` wireframe key.
 
@@ -87,7 +87,7 @@ src/
   render.h / render.cpp       – OpenGL renderer + PPM screenshot export
   teapot.h / teapot.cpp       – Utah teapot triangle mesh (data in teapot_tris.inc)
   platonic.h / platonic.cpp   – the five Platonic solids
-  columns.h / columns.cpp     – columns scene: room, columns, objects, camera
+  columns.h / columns.cpp     – columns scene: floor, lamp, columns, objects, camera
   main.cpp                    – entry point: build scene, mesh, solve, open window
 tests/                        – unit tests (make test)
 tools/
@@ -119,6 +119,7 @@ A quantitative region-by-region analysis comparing `output.ppm` against `Cornell
 
 ## References
 
+- Glassner, A. S. (Ed.). (1989). *An Introduction to Ray Tracing.* Academic Press.
 - Goral, C. M., Torrance, K. E., Greenberg, D. P., & Battaile, B. (1984). *Modeling the interaction of light between diffuse surfaces.* SIGGRAPH '84.
 - Cohen, M. F., & Greenberg, D. P. (1985). *The hemi-cube: A radiosity solution for complex environments.* SIGGRAPH '85.
 - Arvo, J., & Kirk, D. (1987). *Fast ray tracing by ray classification.* SIGGRAPH '87.

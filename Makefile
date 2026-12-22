@@ -2,6 +2,9 @@ CXX      = g++
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wpedantic -Isrc
 LDFLAGS  = -lGL -lGLU -lglut -lm
 
+# Data files and headers the test binaries depend on
+HEADERS = $(wildcard src/*.h src/*.inc)
+
 SRC = src/main.cpp \
       src/scene.cpp \
       src/hemicube.cpp \
@@ -35,23 +38,27 @@ test: $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET)
 	./$(COLUMNS_TEST_TARGET)
 	./$(SOLVER_TEST_TARGET)
 
-$(TEST_TARGET): $(TEST_SRC)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+$(TEST_TARGET): $(TEST_SRC) $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
-$(COLUMNS_TEST_TARGET): $(COLUMNS_TEST_SRC)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+$(COLUMNS_TEST_TARGET): $(COLUMNS_TEST_SRC) $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
-$(SOLVER_TEST_TARGET): $(SOLVER_TEST_SRC)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+$(SOLVER_TEST_TARGET): $(SOLVER_TEST_SRC) $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
 $(TARGET): $(OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
-$(OBJDIR)/%.o: src/%.cpp | $(OBJDIR)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+# -MMD -MP writes a .d file listing the headers each object includes, so that
+# editing a header rebuilds everything that uses it.
+$(OBJDIR)/%.o: src/%.cpp Makefile | $(OBJDIR)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c -o $@ $<
+
+-include $(OBJ:.o=.d)
 
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
 clean:
-	rm -rf $(OBJDIR) $(TARGET)
+	rm -rf $(OBJDIR) $(TARGET) $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET)

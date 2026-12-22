@@ -200,7 +200,7 @@ void Scene::meshUniform(int W, int B)
             continue;
         }
 
-        int divs = f.is_box ? B : W;
+        int divs = f.divs > 0 ? f.divs : (f.is_box ? B : W);
         addSubdividedQuad(f.verts[0], f.verts[1], f.verts[2], f.verts[3],
                           f.emission, f.reflectance, divs, fi);
     }

@@ -127,6 +127,7 @@ int main(int argc, char** argv)
                           cam.tx, cam.ty, cam.tz,
                           cam.ux, cam.uy, cam.uz,
                           cam.fov_deg);
+        Render::setSmoothing(Columns::SMOOTH_RADIUS, Columns::SMOOTH_POWER);
     }
     Render::init();
 
@@ -139,9 +140,10 @@ int main(int argc, char** argv)
         std::printf("Radiosity skipped (--no-radiosity); rendering geometry only.\n");
     } else {
         // Compute form factors via GPU FBO hemicube (requires active GL context).
-        constexpr int hemi_res = 64;
+        const int hemi_res = use_columns ? Columns::HEMICUBE_RES : 64;
         std::printf("Computing form factors (hemicube res=%d, GPU FBO)...\n", hemi_res);
-        auto F = Hemicube::computeFormFactors(g_scene, hemi_res);
+        auto F = Hemicube::computeFormFactors(g_scene, hemi_res,
+                                             /*light_from_receivers=*/use_columns);
 
         // Solve radiosity with progressive refinement
         std::printf("Solving radiosity (progressive refinement)...\n");

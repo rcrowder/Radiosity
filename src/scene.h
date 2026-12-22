@@ -77,6 +77,8 @@ struct Face {
     std::string name;
     bool        is_box{false};  // true for the two Cornell box objects
 
+    int         divs{0};        // meshUniform grid size; 0 = use its W or B argument
+
     // Orthonormal tangent frame in the face plane (computed on construction
     // by addFace()).  local_u × local_v = normal (right-handed).
     Vec3 local_u;   // unit vector along verts[0]→verts[1]

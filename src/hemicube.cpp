@@ -54,7 +54,8 @@ static void makeFrame(Vec3 n, Vec3& right, Vec3& up)
 }
 
 
-std::vector<float> computeFormFactors(const Scene& scene, int res)
+std::vector<float> computeFormFactors(const Scene& scene, int res,
+                                      bool light_from_receivers)
 {
     const int n = static_cast<int>(scene.patches.size());
     std::vector<float> F(static_cast<std::size_t>(n) * n, 0.f);
@@ -277,6 +278,21 @@ std::vector<float> computeFormFactors(const Scene& scene, int res)
     // After filling in missing reciprocal terms, renormalise each row to
     // ≤ 1 so the energy-conservation budget is not violated.
     {
+        // Done first, so it uses sampled values only.  Pairs where the receiver
+        // does not see the lamp are zero both ways and stay unlit.
+        if (light_from_receivers) {
+            for (int i = 0; i < n; ++i) {
+                const Patch& lamp = scene.patches[i];
+                const bool emissive = lamp.emission.x > 0.f || lamp.emission.y > 0.f ||
+                                      lamp.emission.z > 0.f;
+                if (!emissive || lamp.area <= 1e-10f) continue;
+                for (int j = 0; j < n; ++j) {
+                    float&      out  = F[static_cast<std::size_t>(i) * n + j];
+                    const float seen = F[static_cast<std::size_t>(j) * n + i];
+                    out = seen * scene.patches[j].area / lamp.area;
+                }
+            }
+        }
         for (int i = 0; i < n; ++i) {
             const float Ai = scene.patches[i].area;
             for (int j = i + 1; j < n; ++j) {

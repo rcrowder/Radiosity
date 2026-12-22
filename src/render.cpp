@@ -99,6 +99,16 @@ static VKey toKey(const Vec3& v, const Vec3& n, int face_id)
              face_id };
 }
 
+// Active smoothing settings; see setSmoothing().
+static float g_smooth_eps2  = 0.04f * 0.04f;
+static float g_smooth_power = 1.f;
+
+void setSmoothing(float radius, float power)
+{
+    g_smooth_eps2  = radius * radius;
+    g_smooth_power = power;
+}
+
 // Assign a Shepard-interpolated radiosity colour to every patch vertex.
 // See the block comment above for the full algorithm derivation and references.
 static std::unordered_map<VKey, Vec3, VKeyHash>
@@ -116,8 +126,6 @@ buildVertexColours(const Scene& scene)
     // ε² = (0.04)²: smoothing radius ≈ 4 % of a unit-wide face (~22 mm at
     // real Cornell scale).  Follows Hardy (1971) modified-Shepard convention
     // to avoid singularities when a vertex coincides with a patch centre.
-    static constexpr float SMOOTH_EPS2 = 0.04f * 0.04f;
-
     for (const auto& p : scene.patches) {
         // Avoid double-counting v3==v2 for triangle patches.
         bool is_tri = (p.verts[2].x == p.verts[3].x &&
@@ -138,7 +146,7 @@ buildVertexColours(const Scene& scene)
                 float dx = q->center.x - p.verts[i].x;
                 float dy = q->center.y - p.verts[i].y;
                 float dz = q->center.z - p.verts[i].z;
-                float w  = q->area / (dx*dx + dy*dy + dz*dz + SMOOTH_EPS2);
+                float w  = q->area / std::pow(dx*dx + dy*dy + dz*dz + g_smooth_eps2, g_smooth_power);
                 wsum.x  += q->radiosity.x * w;
                 wsum.y  += q->radiosity.y * w;
                 wsum.z  += q->radiosity.z * w;

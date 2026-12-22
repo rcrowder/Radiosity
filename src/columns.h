@@ -2,35 +2,40 @@
 #include "scene.h"
 
 // ---------------------------------------------------------------------------
-// Columns scene — a new scene inspired by the Arvo & Kirk (1987) landmark
-// ray-traced image: six stone columns in a row, five surmounted by the five
-// Platonic solids (tetrahedron, cube, octahedron, dodecahedron, icosahedron)
-// and the sixth by the Utah Teapot.
+// Columns scene — modelled on the Arvo & Kirk (1987) ray-traced image used on
+// the cover of "An Introduction to Ray Tracing" (ed. Glassner, 1989): two rows
+// of three stone columns on a blue floor, carrying the five Platonic solids
+// and the Utah teapot.
 //
-// buildColumnsScene() fills scene.faces[] and scene.patches[] exactly as
-// buildCornellBox() does — i.e. faces[] is populated, patches[] is left empty
-// for the caller to fill by calling meshUniform() or DiscMesh::apply().
+// The original's mirror reflections and marble texture are not reproduced:
+// radiosity models diffuse surfaces only.
 //
-// The solids and teapot patches are appended AFTER meshing from main.cpp,
-// using addColumnsObjects().
-//
-// Camera for this scene: stepback view from one end of the row so all six
-// columns are visible.  Camera parameters are available via columnsCamera()
-// (called from Render::reshape equivalent) — but rather than patching the
-// renderer we specialise the GLUT reshape callback in main.cpp.
+// Usage: buildScene(), then meshUniform() or DiscMesh::apply(), then
+// addObjects().  Meshing clears patches[], so objects must be added last.
 // ---------------------------------------------------------------------------
 namespace Columns {
 
-// Phase 1: register the room geometry (floor, ceiling, walls, light source).
-// Columns (the stone pedestals) are also registered as faces here so the
-// discontinuity mesher can split them.
+constexpr float SLAB_W = 0.26f;   // width of the square slabs on each column
+constexpr float TOP_Y  = 0.46f;   // height of the surface the objects rest on
+
+// The lamp is small, so it needs a finer hemicube than the Cornell Box to give
+// smooth direct light, and local smoothing to keep its shadows on the floor.
+constexpr int   HEMICUBE_RES  = 128;
+constexpr float SMOOTH_RADIUS = 0.04f;
+constexpr float SMOOTH_POWER  = 3.f;
+
+// Phase 1: register the floor, dark room, light and column slabs in faces[].
 void buildScene(Scene& scene);
 
-// Phase 2: append solid / teapot patches AFTER meshing.
-// face_id_base = scene.faces.size() at the time of the call (one id per object).
+// Phase 2: append column shafts, solids and teapot to patches[].
+// Every flat facet gets its own face_id, starting at scene.faces.size().
 void addObjects(Scene& scene);
 
-// Camera: eye, target, up for the column row view (scene-unit coords).
+// Floor position of a column.  Slots 0-2 are the front row and 3-5 the back
+// row, each from left to right as seen by the camera.
+Vec3 columnBase(int slot);
+
+// Camera: eye, target, up in scene units.
 struct Camera { float ex,ey,ez, tx,ty,tz, ux,uy,uz, fov_deg; };
 Camera getCamera();
 
