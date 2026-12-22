@@ -9,17 +9,39 @@
 #include "discmesh.h"
 #include "teapot.h"
 #include "columns.h"
+#include "memory_check.h"
 
 static Scene g_scene;
 static bool  g_save_next_frame = true;   // auto-save on the first rendered frame
+
+static void saveScreenshot()
+{
+    Render::saveScreenshot(g_scene, "output.ppm",
+                           glutGet(GLUT_WINDOW_WIDTH),
+                           glutGet(GLUT_WINDOW_HEIGHT));
+}
+
+// Print an error and return false if the form factors would not fit in memory.
+static bool solveFitsInMemory()
+{
+    const auto needed    = MemoryCheck::formFactorBytes(g_scene.patches.size());
+    const auto available = MemoryCheck::availableBytes();
+    if (MemoryCheck::fits(needed, available)) return true;
+
+    constexpr double GB = 1e9;
+    std::fprintf(stderr,
+                 "ERROR: solving %zu patches needs %.1f GB for form factors, but only "
+                 "%.1f GB of memory is available.\n"
+                 "Use --no-radiosity (-n) to view the mesh without solving.\n",
+                 g_scene.patches.size(), needed / GB, *available / GB);
+    return false;
+}
 
 static void display()
 {
     Render::draw(g_scene);
     if (g_save_next_frame) {
-        Render::saveScreenshot("output.ppm",
-                               glutGet(GLUT_WINDOW_WIDTH),
-                               glutGet(GLUT_WINDOW_HEIGHT));
+        saveScreenshot();
         g_save_next_frame = false;
     }
     glutSwapBuffers();
@@ -34,9 +56,7 @@ static void keyboard(unsigned char key, int /*x*/, int /*y*/)
 {
     if (key == 27 || key == 'q') std::exit(0);   // ESC or q to quit
     if (key == 's') {                            // 's' to save a screenshot
-        Render::saveScreenshot("output.ppm",
-                               glutGet(GLUT_WINDOW_WIDTH),
-                               glutGet(GLUT_WINDOW_HEIGHT));
+        saveScreenshot();
     }
     if (key == 'w') {                            // 'w' to toggle wireframe
         static bool wf = false;
@@ -109,6 +129,8 @@ int main(int argc, char** argv)
     } else {
         std::printf("  %zu patches\n", g_scene.patches.size());
     }
+
+    if (!skip_radiosity && !solveFitsInMemory()) return EXIT_FAILURE;
 
     // Initialise OpenGL now — computeFormFactors uses FBO and needs a GL context.
     glutInit(&argc, argv);

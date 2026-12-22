@@ -4,8 +4,10 @@
 #include <cstring>
 #include <cstdio>
 #include <vector>
+#define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
 #include <GL/glu.h>
+#include <GL/glext.h>
 #include <GL/glut.h>
 #include "render.h"
 
@@ -291,13 +293,59 @@ void draw(const Scene& scene)
 }
 
 // ---------------------------------------------------------------------------
-// Screenshot: write current framebuffer to a binary PPM file.
-// OpenGL's pixel origin is bottom-left, so we flip rows vertically.
+// Screenshot: draw the scene into an offscreen framebuffer and write it to a
+// binary PPM file.
+//
+// The window's own buffers are not read: their contents are undefined after a
+// buffer swap, and the window system may replace them (e.g. on a resize) or
+// leave them blank while the window is hidden.
 // ---------------------------------------------------------------------------
-void saveScreenshot(const char* filename, int w, int h)
+static bool renderOffscreen(const Scene& scene, int w, int h,
+                            std::vector<unsigned char>& pixels)
 {
-    std::vector<unsigned char> pixels(static_cast<std::size_t>(w * h * 3));
-    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    GLint old_fbo = 0, old_viewport[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+    glGetIntegerv(GL_VIEWPORT, old_viewport);
+
+    GLuint fbo = 0, rb[2] = {0, 0};               // rb: colour, depth
+    glGenFramebuffers(1, &fbo);
+    glGenRenderbuffers(2, rb);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB8, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (complete) {
+        glViewport(0, 0, w, h);
+        draw(scene);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);      // rows are tightly packed
+        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(old_fbo));
+    glViewport(old_viewport[0], old_viewport[1], old_viewport[2], old_viewport[3]);
+    glDeleteRenderbuffers(2, rb);
+    glDeleteFramebuffers(1, &fbo);
+    return complete;
+}
+
+void saveScreenshot(const Scene& scene, const char* filename, int w, int h)
+{
+    if (w <= 0 || h <= 0) {
+        std::fprintf(stderr, "saveScreenshot: window has no size, nothing saved\n");
+        return;
+    }
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(w) * h * 3);
+    if (!renderOffscreen(scene, w, h, pixels)) {
+        std::fprintf(stderr, "saveScreenshot: offscreen framebuffer unavailable, nothing saved\n");
+        return;
+    }
 
     std::FILE* f = std::fopen(filename, "wb");
     if (!f) {

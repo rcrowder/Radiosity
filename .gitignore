@@ -4,6 +4,7 @@ obj/
 tests/test_discmesh
 tests/test_columns
 tests/test_radiosity
+tests/test_memory_check
 tools/extract_teapot
 
 # Rendered output

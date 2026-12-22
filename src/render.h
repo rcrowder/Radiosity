@@ -19,6 +19,7 @@ namespace Render {
     // Toggle wireframe overlay: when enabled, patch edges are drawn over the
     // shaded scene, useful for inspecting mesh density and discontinuity lines.
     void setWireframe(bool enable);
-    // Save the current framebuffer as a NetPBM (PPM) image file.
-    void saveScreenshot(const char* filename, int w, int h);
+    // Draw the scene offscreen at w×h, with the current camera, and save it as a
+    // NetPBM (PPM) image file.
+    void saveScreenshot(const Scene& scene, const char* filename, int w, int h);
 }

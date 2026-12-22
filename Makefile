@@ -13,7 +13,8 @@ SRC = src/main.cpp \
       src/discmesh.cpp \
       src/teapot.cpp \
       src/platonic.cpp \
-      src/columns.cpp
+      src/columns.cpp \
+      src/memory_check.cpp
 
 OBJDIR = obj
 OBJ    = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(SRC))
@@ -29,14 +30,18 @@ COLUMNS_TEST_SRC    = tests/test_columns.cpp src/scene.cpp src/columns.cpp \
 SOLVER_TEST_TARGET = tests/test_radiosity
 SOLVER_TEST_SRC    = tests/test_radiosity.cpp src/scene.cpp src/radiosity.cpp
 
+MEMORY_TEST_TARGET = tests/test_memory_check
+MEMORY_TEST_SRC    = tests/test_memory_check.cpp src/memory_check.cpp
+
 .PHONY: all clean test
 
 all: $(TARGET)
 
-test: $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET)
+test: $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET) $(MEMORY_TEST_TARGET)
 	./$(TEST_TARGET)
 	./$(COLUMNS_TEST_TARGET)
 	./$(SOLVER_TEST_TARGET)
+	./$(MEMORY_TEST_TARGET)
 
 $(TEST_TARGET): $(TEST_SRC) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
@@ -45,6 +50,9 @@ $(COLUMNS_TEST_TARGET): $(COLUMNS_TEST_SRC) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
 $(SOLVER_TEST_TARGET): $(SOLVER_TEST_SRC) $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
+
+$(MEMORY_TEST_TARGET): $(MEMORY_TEST_SRC) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
 $(TARGET): $(OBJ)
@@ -61,4 +69,4 @@ $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
 clean:
-	rm -rf $(OBJDIR) $(TARGET) $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET)
+	rm -rf $(OBJDIR) $(TARGET) $(TEST_TARGET) $(COLUMNS_TEST_TARGET) $(SOLVER_TEST_TARGET) $(MEMORY_TEST_TARGET)

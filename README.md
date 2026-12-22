@@ -47,7 +47,7 @@ make
 
 `--columns` replaces the Cornell Box with a scene modelled on the Arvo & Kirk image from the cover of *An Introduction to Ray Tracing* (Glassner 1989): two rows of three stone columns on a blue floor, topped by the five Platonic solids and the Utah teapot. Surfaces are diffuse, so the original's mirror reflections are not reproduced. `--teapot` has no effect in this scene.
 
-The form-factor matrix needs 4·n² bytes for n patches. `--columns` uses about 6,700 patches (180 MB). Do not solve `--columns --disc-mesh`: it produces about 95,800 patches, which would need roughly 37 GB of RAM. Add `-n` to view that mesh without solving.
+The form-factor matrix needs 4·n² bytes for n patches. `--columns` uses about 6,700 patches (180 MB). `--columns --disc-mesh` produces about 95,800, which would need roughly 37 GB. On Linux the program checks the available memory first and exits with an error if the matrix will not fit. Add `-n` to view such a mesh without solving.
 
 `--no-radiosity` skips the hemicube computation and progressive refinement entirely, colouring each patch with its material reflectance. This is useful for quickly inspecting mesh topology with the `w` wireframe key.
 
@@ -69,7 +69,7 @@ convert output.ppm output.png
 make test
 ```
 
-The tests cover discontinuity meshing, scene geometry (surface orientation and face IDs) and solver convergence. They do not need OpenGL.
+The tests cover discontinuity meshing, scene geometry (surface orientation and face IDs), solver convergence and the memory check. They do not need OpenGL.
 
 ## Project Structure
 
@@ -88,6 +88,7 @@ src/
   teapot.h / teapot.cpp       – Utah teapot triangle mesh (data in teapot_tris.inc)
   platonic.h / platonic.cpp   – the five Platonic solids
   columns.h / columns.cpp     – columns scene: floor, lamp, columns, objects, camera
+  memory_check.h / .cpp       – refuses solves that would not fit in memory
   main.cpp                    – entry point: build scene, mesh, solve, open window
 tests/                        – unit tests (make test)
 tools/
