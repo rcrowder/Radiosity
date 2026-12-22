@@ -19,12 +19,12 @@ static float luminance(const Vec3& v)
     return 0.2126f*v.x + 0.7152f*v.y + 0.0722f*v.z;
 }
 
-void solve(Scene& scene, const std::vector<float>& F,
+bool solve(Scene& scene, const std::vector<float>& F,
            int maxIters, float threshold)
 {
     const int n = static_cast<int>(scene.patches.size());
 
-    for (int iter = 0; iter < maxIters; ++iter) {
+    for (int iter = 0; ; ++iter) {
 
         // 1. Find patch with maximum unshot energy (luminance × area)
         int   best   = -1;
@@ -37,7 +37,16 @@ void solve(Scene& scene, const std::vector<float>& F,
         if (best < 0 || best_e < threshold) {
             std::printf("Radiosity converged after %d iterations (unshot energy=%.6f)\n",
                         iter, best_e);
-            return;
+            return true;
+        }
+
+        if (iter >= maxIters) {
+            std::fprintf(stderr,
+                         "WARNING: radiosity stopped at the %d-iteration limit before "
+                         "converging (unshot energy=%.6f, target=%.6f); "
+                         "the image may be too dark\n",
+                         maxIters, best_e, threshold);
+            return false;
         }
 
         // 2. Shoot unshot energy from `best` to all other patches

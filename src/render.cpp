@@ -161,6 +161,25 @@ void init()
     glShadeModel(GL_SMOOTH);   // Gouraud interpolation across triangles
 }
 
+// Camera override (default: Cornell Box camera)
+struct CamState {
+    double ex=278.0/555, ey=273.0/555, ez=-800.0/555;
+    double tx=278.0/555, ty=273.0/555, tz= 559.2/555;
+    double ux=0., uy=1., uz=0.;
+    double fov=39.3;
+} g_cam;
+
+void setCamera(float ex, float ey, float ez,
+               float tx, float ty, float tz,
+               float ux, float uy, float uz,
+               float fov_deg)
+{
+    g_cam = {ex,ey,ez, tx,ty,tz, ux,uy,uz, fov_deg};
+}
+
+static bool g_wireframe = false;
+void setWireframe(bool enable) { g_wireframe = enable; }
+
 void reshape(int w, int h)
 {
     if (h == 0) h = 1;
@@ -168,20 +187,14 @@ void reshape(int w, int h)
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    // FOV from Cornell dataset: 2*atan(film_half/focal_len) = 2*atan(12.5/35) ≈ 39.3°
-    gluPerspective(39.3, static_cast<double>(w) / h, 0.01, 10.0);
+    gluPerspective(g_cam.fov, static_cast<double>(w) / h, 0.01, 20.0);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    // Camera position/direction from Cornell dataset, normalised by 555.
-    // Eye at (278, 273, -800)/555 looking in +z toward the back wall.
-    gluLookAt(278.0/555, 273.0/555, -800.0/555,
-              278.0/555, 273.0/555,  559.2/555,
-              0.0, 1.0, 0.0);
+    gluLookAt(g_cam.ex, g_cam.ey, g_cam.ez,
+              g_cam.tx, g_cam.ty, g_cam.tz,
+              g_cam.ux, g_cam.uy, g_cam.uz);
 }
-
-static bool g_wireframe = false;
-void setWireframe(bool enable) { g_wireframe = enable; }
 
 void draw(const Scene& scene)
 {

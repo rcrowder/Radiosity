@@ -8,6 +8,7 @@
 #include "render.h"
 #include "discmesh.h"
 #include "teapot.h"
+#include "columns.h"
 
 static Scene g_scene;
 static bool  g_save_next_frame = true;   // auto-save on the first rendered frame
@@ -51,6 +52,7 @@ int main(int argc, char** argv)
     bool use_disc_mesh  = false;
     bool skip_radiosity = false;
     bool add_teapot     = false;
+    bool use_columns    = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--disc-mesh") == 0 ||
             std::strcmp(argv[i], "-d") == 0)
@@ -61,11 +63,19 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--teapot") == 0 ||
             std::strcmp(argv[i], "-t") == 0)
             add_teapot = true;
+        if (std::strcmp(argv[i], "--columns") == 0 ||
+            std::strcmp(argv[i], "-C") == 0)
+            use_columns = true;
     }
 
     // Build scene
-    std::printf("Building Cornell Box scene...\n");
-    g_scene.buildCornellBox();
+    if (use_columns) {
+        std::printf("Building Columns scene (Arvo & Kirk 1987)...\n");
+        Columns::buildScene(g_scene);
+    } else {
+        std::printf("Building Cornell Box scene...\n");
+        g_scene.buildCornellBox();
+    }
 
     std::printf("  %zu logical faces\n", g_scene.faces.size());
 
@@ -78,9 +88,13 @@ int main(int argc, char** argv)
     }
     std::printf("  %zu room patches\n", g_scene.patches.size());
 
-    // Teapot patches are added AFTER meshing: both meshUniform and DiscMesh call
-    // patches.clear() internally, which would delete any pre-added teapot patches.
-    if (add_teapot) {
+    // Object patches are added AFTER meshing: both meshUniform and DiscMesh call
+    // patches.clear() internally, which would wipe any pre-added patches.
+    if (use_columns) {
+        std::printf("Adding Platonic solids + teapot to columns scene...\n");
+        Columns::addObjects(g_scene);
+        std::printf("  %zu total patches (room + columns + objects)\n", g_scene.patches.size());
+    } else if (add_teapot) {
         // Short block top-face centroid (Cornell coords, S = 1/555)
         constexpr float S  = 1.f / 555.f;
         constexpr float tx = (130.f + 82.f + 240.f + 290.f) * 0.25f * S;
@@ -100,11 +114,20 @@ int main(int argc, char** argv)
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
     glutInitWindowSize(640, 480);
-    glutCreateWindow(use_disc_mesh
-        ? (add_teapot ? "Radiosity — disc-mesh + teapot"
-                      : "Radiosity — disc-mesh (Lischinski 1992)")
-        : (add_teapot ? "Radiosity — uniform mesh + teapot"
-                      : "Radiosity — uniform mesh (Cohen 1988)"));
+    const char* title =
+        use_columns    ? "Radiosity — Columns (Arvo & Kirk 1987)" :
+        use_disc_mesh  ? (add_teapot ? "Radiosity — disc-mesh + teapot"
+                                    : "Radiosity — disc-mesh (Lischinski 1992)") :
+                         (add_teapot ? "Radiosity — uniform mesh + teapot"
+                                    : "Radiosity — uniform mesh (Cohen 1988)");
+    glutCreateWindow(title);
+    if (use_columns) {
+        auto cam = Columns::getCamera();
+        Render::setCamera(cam.ex, cam.ey, cam.ez,
+                          cam.tx, cam.ty, cam.tz,
+                          cam.ux, cam.uy, cam.uz,
+                          cam.fov_deg);
+    }
     Render::init();
 
     if (skip_radiosity) {
@@ -148,6 +171,8 @@ int main(int argc, char** argv)
     glutKeyboardFunc(keyboard);
 
     std::printf("\nPress ESC or 'q' to quit.  's' = screenshot  'w' = wireframe\n");
+    std::printf("Scene:           %s\n",
+                use_columns ? "columns (--columns / -C)" : "Cornell Box (default)");
     std::printf("Meshing mode:    %s\n",
                 use_disc_mesh ? "discontinuity (--disc-mesh / -d)" : "uniform (default)");
     std::printf("Radiosity solve: %s\n",

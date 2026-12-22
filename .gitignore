@@ -2,6 +2,9 @@
 radiosity
 obj/
 tests/test_discmesh
+tests/test_columns
+tests/test_radiosity
+tools/extract_teapot
 
 # Rendered output
 output.ppm

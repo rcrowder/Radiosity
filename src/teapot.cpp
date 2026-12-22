@@ -29,7 +29,8 @@ void addToScene(Scene&  scene,
                 float   scale,
                 Vec3    reflectance,
                 int     /*divs*/,   // unused; tessellation fixed by capture
-                bool    /*is_box*/)
+                bool    /*is_box*/,
+                int     face_id)
 {
     // Body bottom is at y = -0.7875 in GLUT object space.  Shift so that the
     // bottom lands exactly at origin.y.  Multiply by NORM so that
@@ -39,13 +40,14 @@ void addToScene(Scene&  scene,
 
     const Vec3 black{};
 
-    // Assign a grouping face_id from the current face count.  We do NOT push
+    // Default the grouping face_id to the current face count.  We do NOT push
     // a Face into scene.faces — doing so would cause meshUniform / DiscMesh to
     // re-mesh the registration quad into a flat horizontal disc and clear the
     // teapot triangle patches.  The Shepard interpolator in render.cpp builds
     // its by_face map directly from patches (not from faces[]), so a Face entry
     // is not required.
-    const int face_id = static_cast<int>(scene.faces.size());
+    if (face_id < 0)
+        face_id = static_cast<int>(scene.faces.size());
 
     // Transform: GLUT object coords -> scene coords
     //   x_scene =  v[0]          * NORM * scale + origin.x
@@ -77,7 +79,9 @@ void addToScene(Scene&  scene,
         // Skip degenerate triangles (zero area after transform)
         if ((v1 - v0).cross(v2 - v0).length() < 1e-10f) continue;
 
-        scene.addPatch(v0, v1, v2, v2, black, reflectance, face_id);
+        // The capture is wound clockwise seen from outside; swap v1 and v2 so
+        // that the patch normal points outwards.
+        scene.addPatch(v0, v2, v1, v1, black, reflectance, face_id);
     }
 }
 
