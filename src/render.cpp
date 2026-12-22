@@ -4,8 +4,10 @@
 #include <cstring>
 #include <cstdio>
 #include <vector>
+#define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
 #include <GL/glu.h>
+#include <GL/glext.h>
 #include <GL/glut.h>
 #include "render.h"
 
@@ -99,6 +101,16 @@ static VKey toKey(const Vec3& v, const Vec3& n, int face_id)
              face_id };
 }
 
+// Active smoothing settings; see setSmoothing().
+static float g_smooth_eps2  = 0.04f * 0.04f;
+static float g_smooth_power = 1.f;
+
+void setSmoothing(float radius, float power)
+{
+    g_smooth_eps2  = radius * radius;
+    g_smooth_power = power;
+}
+
 // Assign a Shepard-interpolated radiosity colour to every patch vertex.
 // See the block comment above for the full algorithm derivation and references.
 static std::unordered_map<VKey, Vec3, VKeyHash>
@@ -116,8 +128,6 @@ buildVertexColours(const Scene& scene)
     // ε² = (0.04)²: smoothing radius ≈ 4 % of a unit-wide face (~22 mm at
     // real Cornell scale).  Follows Hardy (1971) modified-Shepard convention
     // to avoid singularities when a vertex coincides with a patch centre.
-    static constexpr float SMOOTH_EPS2 = 0.04f * 0.04f;
-
     for (const auto& p : scene.patches) {
         // Avoid double-counting v3==v2 for triangle patches.
         bool is_tri = (p.verts[2].x == p.verts[3].x &&
@@ -138,7 +148,7 @@ buildVertexColours(const Scene& scene)
                 float dx = q->center.x - p.verts[i].x;
                 float dy = q->center.y - p.verts[i].y;
                 float dz = q->center.z - p.verts[i].z;
-                float w  = q->area / (dx*dx + dy*dy + dz*dz + SMOOTH_EPS2);
+                float w  = q->area / std::pow(dx*dx + dy*dy + dz*dz + g_smooth_eps2, g_smooth_power);
                 wsum.x  += q->radiosity.x * w;
                 wsum.y  += q->radiosity.y * w;
                 wsum.z  += q->radiosity.z * w;
@@ -161,6 +171,25 @@ void init()
     glShadeModel(GL_SMOOTH);   // Gouraud interpolation across triangles
 }
 
+// Camera override (default: Cornell Box camera)
+struct CamState {
+    double ex=278.0/555, ey=273.0/555, ez=-800.0/555;
+    double tx=278.0/555, ty=273.0/555, tz= 559.2/555;
+    double ux=0., uy=1., uz=0.;
+    double fov=39.3;
+} g_cam;
+
+void setCamera(float ex, float ey, float ez,
+               float tx, float ty, float tz,
+               float ux, float uy, float uz,
+               float fov_deg)
+{
+    g_cam = {ex,ey,ez, tx,ty,tz, ux,uy,uz, fov_deg};
+}
+
+static bool g_wireframe = false;
+void setWireframe(bool enable) { g_wireframe = enable; }
+
 void reshape(int w, int h)
 {
     if (h == 0) h = 1;
@@ -168,20 +197,14 @@ void reshape(int w, int h)
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    // FOV from Cornell dataset: 2*atan(film_half/focal_len) = 2*atan(12.5/35) ≈ 39.3°
-    gluPerspective(39.3, static_cast<double>(w) / h, 0.01, 10.0);
+    gluPerspective(g_cam.fov, static_cast<double>(w) / h, 0.01, 20.0);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    // Camera position/direction from Cornell dataset, normalised by 555.
-    // Eye at (278, 273, -800)/555 looking in +z toward the back wall.
-    gluLookAt(278.0/555, 273.0/555, -800.0/555,
-              278.0/555, 273.0/555,  559.2/555,
-              0.0, 1.0, 0.0);
+    gluLookAt(g_cam.ex, g_cam.ey, g_cam.ez,
+              g_cam.tx, g_cam.ty, g_cam.tz,
+              g_cam.ux, g_cam.uy, g_cam.uz);
 }
-
-static bool g_wireframe = false;
-void setWireframe(bool enable) { g_wireframe = enable; }
 
 void draw(const Scene& scene)
 {
@@ -270,13 +293,59 @@ void draw(const Scene& scene)
 }
 
 // ---------------------------------------------------------------------------
-// Screenshot: write current framebuffer to a binary PPM file.
-// OpenGL's pixel origin is bottom-left, so we flip rows vertically.
+// Screenshot: draw the scene into an offscreen framebuffer and write it to a
+// binary PPM file.
+//
+// The window's own buffers are not read: their contents are undefined after a
+// buffer swap, and the window system may replace them (e.g. on a resize) or
+// leave them blank while the window is hidden.
 // ---------------------------------------------------------------------------
-void saveScreenshot(const char* filename, int w, int h)
+static bool renderOffscreen(const Scene& scene, int w, int h,
+                            std::vector<unsigned char>& pixels)
 {
-    std::vector<unsigned char> pixels(static_cast<std::size_t>(w * h * 3));
-    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    GLint old_fbo = 0, old_viewport[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+    glGetIntegerv(GL_VIEWPORT, old_viewport);
+
+    GLuint fbo = 0, rb[2] = {0, 0};               // rb: colour, depth
+    glGenFramebuffers(1, &fbo);
+    glGenRenderbuffers(2, rb);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB8, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (complete) {
+        glViewport(0, 0, w, h);
+        draw(scene);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);      // rows are tightly packed
+        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(old_fbo));
+    glViewport(old_viewport[0], old_viewport[1], old_viewport[2], old_viewport[3]);
+    glDeleteRenderbuffers(2, rb);
+    glDeleteFramebuffers(1, &fbo);
+    return complete;
+}
+
+void saveScreenshot(const Scene& scene, const char* filename, int w, int h)
+{
+    if (w <= 0 || h <= 0) {
+        std::fprintf(stderr, "saveScreenshot: window has no size, nothing saved\n");
+        return;
+    }
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(w) * h * 3);
+    if (!renderOffscreen(scene, w, h, pixels)) {
+        std::fprintf(stderr, "saveScreenshot: offscreen framebuffer unavailable, nothing saved\n");
+        return;
+    }
 
     std::FILE* f = std::fopen(filename, "wb");
     if (!f) {

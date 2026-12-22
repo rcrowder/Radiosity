@@ -18,11 +18,14 @@ namespace Teapot {
 //   reflectance — surface reflectance of the teapot material.
 //   is_box  — passed to Face::is_box (set true so the teapot is included in
 //             the box-geometry rendering pass and polygon-offset correctly).
+//   face_id — grouping id for smoothing; must be unique per object.
+//             Negative (default) uses scene.faces.size().
 void addToScene(Scene& scene,
                 Vec3  origin,
                 float scale,
                 Vec3  reflectance,
                 int   divs   = 6,
-                bool  is_box = true);
+                bool  is_box = true,
+                int   face_id = -1);
 
 } // namespace Teapot

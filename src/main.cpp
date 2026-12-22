@@ -8,17 +8,40 @@
 #include "render.h"
 #include "discmesh.h"
 #include "teapot.h"
+#include "columns.h"
+#include "memory_check.h"
 
 static Scene g_scene;
 static bool  g_save_next_frame = true;   // auto-save on the first rendered frame
+
+static void saveScreenshot()
+{
+    Render::saveScreenshot(g_scene, "output.ppm",
+                           glutGet(GLUT_WINDOW_WIDTH),
+                           glutGet(GLUT_WINDOW_HEIGHT));
+}
+
+// Print an error and return false if the form factors would not fit in memory.
+static bool solveFitsInMemory()
+{
+    const auto needed    = MemoryCheck::formFactorBytes(g_scene.patches.size());
+    const auto available = MemoryCheck::availableBytes();
+    if (MemoryCheck::fits(needed, available)) return true;
+
+    constexpr double GB = 1e9;
+    std::fprintf(stderr,
+                 "ERROR: solving %zu patches needs %.1f GB for form factors, but only "
+                 "%.1f GB of memory is available.\n"
+                 "Use --no-radiosity (-n) to view the mesh without solving.\n",
+                 g_scene.patches.size(), needed / GB, *available / GB);
+    return false;
+}
 
 static void display()
 {
     Render::draw(g_scene);
     if (g_save_next_frame) {
-        Render::saveScreenshot("output.ppm",
-                               glutGet(GLUT_WINDOW_WIDTH),
-                               glutGet(GLUT_WINDOW_HEIGHT));
+        saveScreenshot();
         g_save_next_frame = false;
     }
     glutSwapBuffers();
@@ -33,9 +56,7 @@ static void keyboard(unsigned char key, int /*x*/, int /*y*/)
 {
     if (key == 27 || key == 'q') std::exit(0);   // ESC or q to quit
     if (key == 's') {                            // 's' to save a screenshot
-        Render::saveScreenshot("output.ppm",
-                               glutGet(GLUT_WINDOW_WIDTH),
-                               glutGet(GLUT_WINDOW_HEIGHT));
+        saveScreenshot();
     }
     if (key == 'w') {                            // 'w' to toggle wireframe
         static bool wf = false;
@@ -51,6 +72,7 @@ int main(int argc, char** argv)
     bool use_disc_mesh  = false;
     bool skip_radiosity = false;
     bool add_teapot     = false;
+    bool use_columns    = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--disc-mesh") == 0 ||
             std::strcmp(argv[i], "-d") == 0)
@@ -61,11 +83,19 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--teapot") == 0 ||
             std::strcmp(argv[i], "-t") == 0)
             add_teapot = true;
+        if (std::strcmp(argv[i], "--columns") == 0 ||
+            std::strcmp(argv[i], "-C") == 0)
+            use_columns = true;
     }
 
     // Build scene
-    std::printf("Building Cornell Box scene...\n");
-    g_scene.buildCornellBox();
+    if (use_columns) {
+        std::printf("Building Columns scene (Arvo & Kirk 1987)...\n");
+        Columns::buildScene(g_scene);
+    } else {
+        std::printf("Building Cornell Box scene...\n");
+        g_scene.buildCornellBox();
+    }
 
     std::printf("  %zu logical faces\n", g_scene.faces.size());
 
@@ -78,9 +108,13 @@ int main(int argc, char** argv)
     }
     std::printf("  %zu room patches\n", g_scene.patches.size());
 
-    // Teapot patches are added AFTER meshing: both meshUniform and DiscMesh call
-    // patches.clear() internally, which would delete any pre-added teapot patches.
-    if (add_teapot) {
+    // Object patches are added AFTER meshing: both meshUniform and DiscMesh call
+    // patches.clear() internally, which would wipe any pre-added patches.
+    if (use_columns) {
+        std::printf("Adding Platonic solids + teapot to columns scene...\n");
+        Columns::addObjects(g_scene);
+        std::printf("  %zu total patches (room + columns + objects)\n", g_scene.patches.size());
+    } else if (add_teapot) {
         // Short block top-face centroid (Cornell coords, S = 1/555)
         constexpr float S  = 1.f / 555.f;
         constexpr float tx = (130.f + 82.f + 240.f + 290.f) * 0.25f * S;
@@ -96,15 +130,27 @@ int main(int argc, char** argv)
         std::printf("  %zu patches\n", g_scene.patches.size());
     }
 
+    if (!skip_radiosity && !solveFitsInMemory()) return EXIT_FAILURE;
+
     // Initialise OpenGL now — computeFormFactors uses FBO and needs a GL context.
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
     glutInitWindowSize(640, 480);
-    glutCreateWindow(use_disc_mesh
-        ? (add_teapot ? "Radiosity — disc-mesh + teapot"
-                      : "Radiosity — disc-mesh (Lischinski 1992)")
-        : (add_teapot ? "Radiosity — uniform mesh + teapot"
-                      : "Radiosity — uniform mesh (Cohen 1988)"));
+    const char* title =
+        use_columns    ? "Radiosity — Columns (Arvo & Kirk 1987)" :
+        use_disc_mesh  ? (add_teapot ? "Radiosity — disc-mesh + teapot"
+                                    : "Radiosity — disc-mesh (Lischinski 1992)") :
+                         (add_teapot ? "Radiosity — uniform mesh + teapot"
+                                    : "Radiosity — uniform mesh (Cohen 1988)");
+    glutCreateWindow(title);
+    if (use_columns) {
+        auto cam = Columns::getCamera();
+        Render::setCamera(cam.ex, cam.ey, cam.ez,
+                          cam.tx, cam.ty, cam.tz,
+                          cam.ux, cam.uy, cam.uz,
+                          cam.fov_deg);
+        Render::setSmoothing(Columns::SMOOTH_RADIUS, Columns::SMOOTH_POWER);
+    }
     Render::init();
 
     if (skip_radiosity) {
@@ -116,9 +162,10 @@ int main(int argc, char** argv)
         std::printf("Radiosity skipped (--no-radiosity); rendering geometry only.\n");
     } else {
         // Compute form factors via GPU FBO hemicube (requires active GL context).
-        constexpr int hemi_res = 64;
+        const int hemi_res = use_columns ? Columns::HEMICUBE_RES : 64;
         std::printf("Computing form factors (hemicube res=%d, GPU FBO)...\n", hemi_res);
-        auto F = Hemicube::computeFormFactors(g_scene, hemi_res);
+        auto F = Hemicube::computeFormFactors(g_scene, hemi_res,
+                                             /*light_from_receivers=*/use_columns);
 
         // Solve radiosity with progressive refinement
         std::printf("Solving radiosity (progressive refinement)...\n");
@@ -148,6 +195,8 @@ int main(int argc, char** argv)
     glutKeyboardFunc(keyboard);
 
     std::printf("\nPress ESC or 'q' to quit.  's' = screenshot  'w' = wireframe\n");
+    std::printf("Scene:           %s\n",
+                use_columns ? "columns (--columns / -C)" : "Cornell Box (default)");
     std::printf("Meshing mode:    %s\n",
                 use_disc_mesh ? "discontinuity (--disc-mesh / -d)" : "uniform (default)");
     std::printf("Radiosity solve: %s\n",

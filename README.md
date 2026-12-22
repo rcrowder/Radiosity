@@ -1,6 +1,6 @@
 # Radiosity
 
-A global illumination renderer implementing the classic **radiosity** algorithm, demonstrated with the Cornell Box scene.
+A global illumination renderer implementing the classic **radiosity** algorithm, demonstrated with the Cornell Box and a second scene of Platonic solids on columns, after Arvo & Kirk (1987).
 
 ![Reference image (Cornell Box, 1991 measured)](Cornell_box_1991_measured.jpg)
 
@@ -15,7 +15,7 @@ This implementation covers the full pipeline:
    - *Uniform grid* (default): each face is subdivided into W×W (walls/ceiling/floor) or B×B (box) equal patches.
    - *Discontinuity meshing* (`--disc-mesh`): D0 critical lines (Lischinski, Tampieri & Greenberg 1992) are analytically computed per receiver face, then used to BSP-split each face into convex sub-polygons aligned with penumbra boundaries.
 3. **Form-factor computation** – using the **GPU FBO hemicube method** (Cohen & Greenberg 1985): a virtual hemicube is placed at each patch centre; five 90° perspective renders into an offscreen `GL_RGB8` framebuffer object (FBO) replace the CPU ray-caster. Each other patch is drawn with its index encoded as a 24-bit RGB colour; pixels are decoded and accumulated with precomputed delta-weight tables, reducing the dominant O(n²·res²) inner loop to n × 5 GPU draw calls.
-4. **Radiosity solve** – **progressive refinement** (Cohen et al. 1988): each iteration selects the patch with the greatest unshot energy and distributes it to all visible patches, converging when remaining unshot energy falls below a threshold.
+4. **Radiosity solve** – **progressive refinement** (Cohen et al. 1988): each iteration selects the patch with the greatest unshot energy and distributes it to all visible patches, converging when the largest remaining unshot energy falls below a threshold. A warning is printed if the iteration limit is reached first.
 5. **Rendering** – OpenGL/GLUT with **Gouraud shading**: per-vertex colours are computed using **Shepard's scattered-data interpolation** (Shepard 1968) over all patches on the same face, weighted by `area / (dist² + ε²)`. This produces smooth colour gradients across disc-mesh patch boundaries where simple averaging would create visible discontinuities. Colours are then tone-mapped with Reinhard tonemapping and gamma-corrected (γ = 2.2).
 6. **Image output** – the rendered frame is saved as `output.ppm` (binary NetPBM) automatically on the first frame, and again on demand with the `s` key.
 
@@ -39,7 +39,15 @@ make
 ./radiosity --no-radiosity # skip form-factor + solve; render flat geometry only
 ./radiosity -n             # shorthand for --no-radiosity
 ./radiosity -d -n          # disc-mesh without solving (inspect mesh in wireframe)
+./radiosity --teapot       # Cornell Box with the Utah teapot on the short box
+./radiosity -t             # shorthand for --teapot
+./radiosity --columns      # columns scene (Arvo & Kirk 1987)
+./radiosity -C             # shorthand for --columns
 ```
+
+`--columns` replaces the Cornell Box with a scene modelled on the Arvo & Kirk image from the cover of *An Introduction to Ray Tracing* (Glassner 1989): two rows of three stone columns on a blue floor, topped by the five Platonic solids and the Utah teapot. Surfaces are diffuse, so the original's mirror reflections are not reproduced. `--teapot` has no effect in this scene.
+
+The form-factor matrix needs 4·n² bytes for n patches. `--columns` uses about 6,700 patches (180 MB). `--columns --disc-mesh` produces about 95,800, which would need roughly 37 GB. On Linux the program checks the available memory first and exits with an error if the matrix will not fit. Add `-n` to view such a mesh without solving.
 
 `--no-radiosity` skips the hemicube computation and progressive refinement entirely, colouring each patch with its material reflectance. This is useful for quickly inspecting mesh topology with the `w` wireframe key.
 
@@ -55,6 +63,14 @@ make
 convert output.ppm output.png
 ```
 
+## Testing
+
+```bash
+make test
+```
+
+The tests cover discontinuity meshing, scene geometry (surface orientation and face IDs), solver convergence and the memory check. They do not need OpenGL.
+
 ## Project Structure
 
 ```
@@ -69,7 +85,14 @@ src/
                                 precomputed delta-weight tables
   radiosity.h / radiosity.cpp – progressive refinement solver
   render.h / render.cpp       – OpenGL renderer + PPM screenshot export
+  teapot.h / teapot.cpp       – Utah teapot triangle mesh (data in teapot_tris.inc)
+  platonic.h / platonic.cpp   – the five Platonic solids
+  columns.h / columns.cpp     – columns scene: floor, lamp, columns, objects, camera
+  memory_check.h / .cpp       – refuses solves that would not fit in memory
   main.cpp                    – entry point: build scene, mesh, solve, open window
+tests/                        – unit tests (make test)
+tools/
+  extract_teapot.cpp          – regenerates teapot_tris.inc from FreeGLUT's teapot
 Makefile
 Cornell_box_1991_measured.jpg  – reference photograph (Cornell University, 1991)
 ```
@@ -97,8 +120,10 @@ A quantitative region-by-region analysis comparing `output.ppm` against `Cornell
 
 ## References
 
+- Glassner, A. S. (Ed.). (1989). *An Introduction to Ray Tracing.* Academic Press.
 - Goral, C. M., Torrance, K. E., Greenberg, D. P., & Battaile, B. (1984). *Modeling the interaction of light between diffuse surfaces.* SIGGRAPH '84.
 - Cohen, M. F., & Greenberg, D. P. (1985). *The hemi-cube: A radiosity solution for complex environments.* SIGGRAPH '85.
+- Arvo, J., & Kirk, D. (1987). *Fast ray tracing by ray classification.* SIGGRAPH '87.
 - Cohen, M. F., Chen, S. E., Wallace, J. R., & Greenberg, D. P. (1988). *A progressive refinement approach to fast radiosity image generation.* SIGGRAPH '88.
 - Lischinski, D., Tampieri, F., & Greenberg, D. P. (1992). *Discontinuity meshing for accurate radiosity.* IEEE Computer Graphics and Applications, 12(6), 25–39.
 - Shepard, D. (1968). *A two-dimensional interpolation function for irregularly spaced data.* Proc. 23rd ACM National Conference, pp. 517–524. DOI:10.1145/800186.810616

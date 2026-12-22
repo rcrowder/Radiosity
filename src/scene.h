@@ -77,6 +77,8 @@ struct Face {
     std::string name;
     bool        is_box{false};  // true for the two Cornell box objects
 
+    int         divs{0};        // meshUniform grid size; 0 = use its W or B argument
+
     // Orthonormal tangent frame in the face plane (computed on construction
     // by addFace()).  local_u × local_v = normal (right-handed).
     Vec3 local_u;   // unit vector along verts[0]→verts[1]
@@ -134,9 +136,12 @@ public:
     void addPatch(Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3,
                   Vec3 emission, Vec3 reflectance, int face_id = -1);
 
-private:
+    // Register a logical surface into faces[].  Exposed publicly so external
+    // scene-builders (e.g. Columns::buildScene) can populate faces[] directly.
     void addFace(Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3,
                  Vec3 emission, Vec3 reflectance, const char* name, bool is_box = false);
+
+private:
     void addSubdividedQuad(Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3,
                            Vec3 emission, Vec3 reflectance, int divs, int face_id);
 };
