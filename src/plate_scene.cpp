@@ -50,6 +50,10 @@ static Rotation yaw(float degrees)
     return {{{std::cos(a), 0.f, std::sin(a)}, {0.f, 1.f, 0.f}, {-std::sin(a), 0.f, std::cos(a)}}};
 }
 
+// The plate's teapot is coarse: 16 flat sides around the body.
+static constexpr int TEAPOT_AROUND = 4;
+static constexpr int TEAPOT_ALONG  = 4;
+
 using AddSolid = void (*)(Scene&, Vec3, float, Vec3, int);
 
 struct Pose {
@@ -73,7 +77,7 @@ static const Pose& pose(int slot)
         {Platonic::addDodecahedron, 0.4053f,
          {{{-0.5097f, -0.2916f, 0.8095f}, {-0.3227f, -0.8073f, -0.4940f}, {0.7976f, -0.5130f, 0.3174f}}},
          -0.045f, -0.089f, 0.f},
-        {nullptr, 0.253f, yaw(238.8f), -0.025f, -0.109f, 0.f},
+        {nullptr, 0.506f, yaw(238.8f), -0.025f, -0.109f, 0.f},
         {Platonic::addIcosahedron, 0.6085f,
          {{{-0.8059f, 0.5094f, 0.3017f}, {-0.3329f, -0.8113f, 0.4805f}, {0.4896f, 0.2868f, 0.8234f}}},
          -0.014f, -0.065f, 0.f},
@@ -98,22 +102,25 @@ static Vec3 centroid(const Scene& solid)
 Triangles objectTriangles(int slot)
 {
     const Pose& pz = pose(slot);
-    Scene mesh;
-    Vec3  centre;
+    Triangles out;
     if (pz.add) {
+        Scene mesh;
         pz.add(mesh, {}, pz.size, {}, 0);
-        centre = centroid(mesh);
+        const Vec3 centre = centroid(mesh);
+        for (const auto& p : mesh.patches)
+            out.push_back({p.verts[0] - centre, p.verts[1] - centre, p.verts[2] - centre});
     } else {
-        Teapot::addToScene(mesh, {}, pz.size, {});
+        out = Teapot::tessellate(TEAPOT_AROUND, TEAPOT_ALONG);
+        for (auto& t : out)
+            for (auto& v : t) v = v * pz.size;
     }
 
-    Triangles out;
     float lowest = std::numeric_limits<float>::infinity();
-    for (const auto& p : mesh.patches) {
-        out.push_back({pz.turn * (p.verts[0] - centre), pz.turn * (p.verts[1] - centre),
-                       pz.turn * (p.verts[2] - centre)});
-        for (const auto& v : out.back()) lowest = std::min(lowest, v.y);
-    }
+    for (auto& t : out)
+        for (auto& v : t) {
+            v      = pz.turn * v;
+            lowest = std::min(lowest, v.y);
+        }
     const Vec3 shift = capTop(slot) + Vec3{pz.dx, pz.lift - lowest, pz.dz};
     for (auto& t : out)
         for (auto& v : t) v += shift;
@@ -168,22 +175,25 @@ static void addShaft(RayTrace::World& w, Vec3 base, float y0, float y1, int mate
 RayTrace::World buildWorld()
 {
     RayTrace::World w;
-    // Colours are linear, chosen by eye against the plate.
+    // Colours are linear, matched to samples taken from the plate.
     RayTrace::Material marble;
     marble.texture = Marble::colour;
     marble.relief  = Marble::height;
     const int stone = w.addMaterial(marble);
-    const int floor = w.addMaterial({{0.006f, 0.075f, 0.22f}, {0.f, 0.36f, 0.95f}, false});
-    const int metal = w.addMaterial({{0.10f, 0.13f, 0.14f}, {0.62f, 0.50f, 0.42f}, true,
-                                      {0.80f, 0.86f, 0.78f}, 6.f});
+    RayTrace::Material blue;
+    blue.diffuse = {0.004f, 0.058f, 0.150f};
+    blue.reflect = {0.f, 0.42f, 1.70f};            // over 1: the plate's reflections are that blue
+    blue.glow    = {0.005f, 0.010f, 0.036f};       // its shadows are purple, not black
+    const int floor = w.addMaterial(blue);
+    const int metal = w.addMaterial({{0.21f, 0.29f, 0.32f}, {0.52f, 0.41f, 0.33f}, true,
+                                      {0.78f, 0.74f, 0.64f}, 12.f});
 
     w.key        = {{22.05f, 43.30f, 27.12f}, {1.15f, 1.12f, 1.05f}};
-    w.background = {0.016f, 0.012f, 0.009f};
+    w.background = {0.017f, 0.010f, 0.009f};
     w.ambient    = {0.012f, 0.012f, 0.014f};
-    // The plate's solids are cool on the left and warm on the right, though the
-    // stone is not, so these fills light the metal only.
-    w.fills = {{Vec3{-0.75f, 0.45f, 0.45f}.normalized(), {0.50f, 0.80f, 1.00f}},
-               {Vec3{ 0.95f, 0.05f, 0.30f}.normalized(), {2.20f, 1.30f, 0.80f}}};
+    // The plate's solids are warmer on the right, though the stone is not, so
+    // this fill lights the metal only.
+    w.fills = {{Vec3{0.95f, 0.25f, 0.20f}.normalized(), {0.38f, 0.12f, 0.f}}};
 
     addQuad(w, {-FLOOR_HALF, 0.f, FLOOR_BACK}, {-FLOOR_HALF, 0.f, FLOOR_FRONT},
                { FLOOR_HALF, 0.f, FLOOR_FRONT}, { FLOOR_HALF, 0.f, FLOOR_BACK}, floor);

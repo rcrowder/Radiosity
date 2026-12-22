@@ -47,7 +47,7 @@ make
 ./radiosity -r             # shorthand for --raytrace
 ```
 
-`--raytrace` recreates the ray-traced image by James Arvo and David Kirk (1988) that appears on the cover and in the colour plates of *An Introduction to Ray Tracing*. It runs on the CPU, opens no window, and ignores the other options. The camera, lamp, columns and object poses were fitted to measurements of the printed plate. The marble is a solid texture: Perlin noise evaluated in space, for both colour and surface relief.
+`--raytrace` recreates the ray-traced image by James Arvo and David Kirk (1988) that appears on the cover and in the colour plates of *An Introduction to Ray Tracing*. It runs on the CPU, opens no window, and ignores the other options. The camera, lamp, columns and object poses were fitted to measurements of the printed plate. Colours were matched to samples from the plate, and the marble is a solid texture: Perlin noise evaluated in space, for both colour and surface relief.
 
 `--columns` replaces the Cornell Box with a scene modelled on the Arvo & Kirk image from the cover of *An Introduction to Ray Tracing* (Glassner 1989): two rows of three stone columns on a blue floor, topped by the five Platonic solids and the Utah teapot. Surfaces are diffuse, so the original's mirror reflections are not reproduced. `--teapot` has no effect in this scene.
 

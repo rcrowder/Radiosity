@@ -1,6 +1,9 @@
 #pragma once
 #include "scene.h"
 
+#include <array>
+#include <vector>
+
 namespace Teapot {
 
 // Tessellate the Utah/Newell teapot (32 bicubic Bézier patches) and add it
@@ -27,5 +30,10 @@ void addToScene(Scene& scene,
                 int   divs   = 6,
                 bool  is_box = true,
                 int   face_id = -1);
+
+// The teapot rebuilt with `around`×`along` quads per Bézier patch (32 patches),
+// as outward-facing triangles in GLUT's coordinates (+Y up, spout on +X, body
+// bottom at y = -0.7875).  The captured mesh has 7×7.
+std::vector<std::array<Vec3, 3>> tessellate(int around, int along);
 
 } // namespace Teapot

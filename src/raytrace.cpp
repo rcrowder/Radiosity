@@ -214,7 +214,7 @@ Vec3 World::shade(const Ray& ray, const Hit& hit, int bounces) const
         for (const auto& f : fills)
             light += f.colour * std::max(0.f, s.dot(f.direction));
 
-    Vec3 colour = diffuse * light + highlight;
+    Vec3 colour = diffuse * light + highlight + m.glow;
     if (bounces > 0 && m.reflect.dot(m.reflect) > 0.f) {
         const Vec3 r = (ray.dir - s * (2.f * s.dot(ray.dir))).normalized();
         colour += m.reflect * trace({p, r}, bounces - 1);

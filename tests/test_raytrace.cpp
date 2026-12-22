@@ -6,6 +6,7 @@
 #include "noise.h"
 #include "plate_scene.h"
 #include "raytrace.h"
+#include "teapot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -243,6 +244,35 @@ static void test_solid_texture_and_relief()
     CHECK(near(left.y, 1.f, 5e-3f) && left.x == 0.f);
 }
 
+static void test_teapot_retessellation()
+{
+    std::printf("\n[Teapot can be rebuilt at any resolution]\n");
+    auto volume = [](const std::vector<std::array<Vec3, 3>>& mesh) {
+        float v = 0.f;
+        for (const auto& t : mesh) v += t[0].dot(t[1].cross(t[2])) / 6.f;
+        return v;
+    };
+    // At the capture's own resolution, every captured triangle comes back,
+    // including at the grid lines that were not used to rebuild the patches.
+    Scene original;
+    Teapot::addToScene(original, {0, 0, 0}, 0.5f, {});            // 0.5 undoes its scaling
+    const auto same = Teapot::tessellate(7, 7);
+    CHECK(std::abs(static_cast<int>(same.size()) -
+                   static_cast<int>(original.patches.size())) <= 16);  // slivers at the poles
+    float worst = 0.f;
+    for (std::size_t i = 0; i < same.size(); i += 7) {
+        float nearest = 1e9f;
+        for (const auto& p : original.patches)
+            nearest = std::min(nearest, (p.verts[0] - Vec3{0, 0.7875f, 0} - same[i][0]).length());
+        worst = std::max(worst, nearest);
+    }
+    CHECK(worst < 5e-3f);
+
+    const auto coarse = Teapot::tessellate(4, 2);
+    CHECK(coarse.size() <= 32 * 4 * 2 * 2 && coarse.size() > 400);
+    CHECK(volume(coarse) > 0.8f * volume(same) && volume(coarse) < volume(same));
+}
+
 int main()
 {
     test_tree_matches_brute_force();
@@ -252,6 +282,7 @@ int main()
     test_image_orientation();
     test_scene_matches_plate();
     test_objects_sit_on_caps();
+    test_teapot_retessellation();
     test_noise();
     test_marble_is_plausible_and_varied();
     test_shaft_is_ribbed();

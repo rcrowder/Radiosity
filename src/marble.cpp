@@ -7,8 +7,8 @@
 namespace Marble {
 
 // Colours are linear, chosen by eye against the printed plate.
-static constexpr Vec3 STONE {0.53f, 0.46f, 0.35f};
-static constexpr Vec3 VEIN  {0.19f, 0.145f, 0.07f};
+static constexpr Vec3 STONE {0.46f, 0.385f, 0.27f};
+static constexpr Vec3 VEIN  {0.17f, 0.125f, 0.055f};
 static constexpr Vec3 CRACK {0.045f, 0.035f, 0.02f};
 
 static Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
