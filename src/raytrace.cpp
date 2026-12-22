@@ -174,6 +174,17 @@ bool World::occluded(const Ray& ray, float distance) const
 
 // ---- Shading ---------------------------------------------------------------
 
+// Tilt n by the slope of a relief function along the surface (Blinn 1978).
+static Vec3 bumped(const Vec3& n, const Vec3& p, float (*relief)(const Vec3&))
+{
+    constexpr float STEP = 2e-3f;
+    const float h = relief(p);
+    const Vec3 slope = Vec3{relief(p + Vec3{STEP, 0.f, 0.f}) - h,
+                            relief(p + Vec3{0.f, STEP, 0.f}) - h,
+                            relief(p + Vec3{0.f, 0.f, STEP}) - h} * (1.f / STEP);
+    return (n - (slope - n * n.dot(slope))).normalized();
+}
+
 Vec3 World::trace(const Ray& ray, int bounces) const
 {
     const Hit hit = intersect(ray);
@@ -186,24 +197,26 @@ Vec3 World::shade(const Ray& ray, const Hit& hit, int bounces) const
     const Material& m   = materials_[tri.material];
     const Vec3 n = tri.normal.dot(ray.dir) < 0.f ? tri.normal : -tri.normal;
     const Vec3 p = ray.origin + ray.dir * hit.t + n * EPS;
+    const Vec3 s = m.relief ? bumped(n, p, m.relief) : n;      // shading normal
+    const Vec3 diffuse = m.texture ? m.texture(p) : m.diffuse;
 
     Vec3 light = ambient, highlight;
     const Vec3  to_key   = key.position - p;
     const float distance = to_key.length();
     const Vec3  l        = to_key.normalized();
-    const float facing   = n.dot(l);
-    if (facing > 0.f && !occluded({p, l}, distance)) {
+    const float facing   = s.dot(l);
+    if (facing > 0.f && n.dot(l) > 0.f && !occluded({p, l}, distance)) {
         light += key.colour * facing;
-        const float gloss = std::max(0.f, n.dot((l - ray.dir).normalized()));
+        const float gloss = std::max(0.f, s.dot((l - ray.dir).normalized()));
         highlight = m.specular * key.colour * std::pow(gloss, m.shininess);
     }
     if (m.fill_lit)
         for (const auto& f : fills)
-            light += f.colour * std::max(0.f, n.dot(f.direction));
+            light += f.colour * std::max(0.f, s.dot(f.direction));
 
-    Vec3 colour = m.diffuse * light + highlight;
+    Vec3 colour = diffuse * light + highlight;
     if (bounces > 0 && m.reflect.dot(m.reflect) > 0.f) {
-        const Vec3 r = (ray.dir - n * (2.f * n.dot(ray.dir))).normalized();
+        const Vec3 r = (ray.dir - s * (2.f * s.dot(ray.dir))).normalized();
         colour += m.reflect * trace({p, r}, bounces - 1);
     }
     return colour;

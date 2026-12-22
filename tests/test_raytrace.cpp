@@ -2,6 +2,8 @@
 //
 // Compile & run:  make test   (no GL dependency)
 
+#include "marble.h"
+#include "noise.h"
 #include "plate_scene.h"
 #include "raytrace.h"
 
@@ -178,6 +180,69 @@ static void test_objects_sit_on_caps()
     }
 }
 
+static void test_noise()
+{
+    std::printf("\n[Noise is smooth, bounded and zero on the lattice]\n");
+    float lo = 0.f, hi = 0.f;
+    for (int i = 0; i < 4000; ++i) {
+        const Vec3 p{i * 0.137f - 270.f, i * 0.071f, i * -0.093f};
+        const float n = Noise::perlin(p);
+        CHECK(std::abs(n - Noise::perlin(p + Vec3{1e-3f, 0, 0})) < 0.02f);
+        lo = std::min(lo, n);
+        hi = std::max(hi, n);
+    }
+    CHECK(lo < -0.4f && lo > -1.1f && hi > 0.4f && hi < 1.1f);
+    CHECK(near(Noise::perlin({3, -7, 12}), 0.f));
+}
+
+static void test_marble_is_plausible_and_varied()
+{
+    std::printf("\n[Marble stays a valid colour and is veined]\n");
+    float darkest = 1.f, lightest = 0.f;
+    for (int i = 0; i < 4000; ++i) {
+        const Vec3 c = Marble::colour({i * 0.0137f, i * 0.0071f, i * 0.0093f});
+        CHECK(c.x > 0.f && c.x < 1.f && c.y > 0.f && c.y < 1.f && c.z > 0.f && c.z < 1.f);
+        darkest  = std::min(darkest, c.x);
+        lightest = std::max(lightest, c.x);
+    }
+    CHECK(lightest > 1.5f * darkest);
+}
+
+static void test_shaft_is_ribbed()
+{
+    std::printf("\n[Shafts have 28 raised ribs]\n");
+    constexpr int N = 28 * 40;
+    auto r = [](int i) { return PlateScene::shaftRadius(2.f * std::acos(-1.f) * i / N); };
+    int peaks = 0;
+    float lo = 1.f, hi = 0.f;
+    for (int i = 0; i < N; ++i) {
+        peaks += r(i) > r(i - 1) && r(i) > r(i + 1);
+        lo = std::min(lo, r(i));
+        hi = std::max(hi, r(i));
+    }
+    CHECK(peaks == 28);
+    CHECK(near(hi, 0.47f, 1e-3f) && lo < 0.44f && lo > 0.40f);
+}
+
+static float slope(const Vec3& p) { return p.x; }  // rises towards +x at 45 degrees
+static Vec3  stripes(const Vec3& p) { return p.x > 0.f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}; }
+
+static void test_solid_texture_and_relief()
+{
+    std::printf("\n[Textures replace the colour and relief tilts the normal]\n");
+    World w;
+    Material mat;
+    mat.texture = stripes;
+    mat.relief  = slope;
+    const int m = w.addMaterial(mat);
+    addQuad(w, {-5,0,-5}, {-5,0,5}, {5,0,5}, {5,0,-5}, m);
+    w.key = {{-1000, 1000, 0}, {1, 1, 1}};         // faces the tilted normal squarely
+    w.build();
+    const Vec3 right = w.trace({{1, 1, 0}, {0, -1, 0}}), left = w.trace({{-1, 1, 0}, {0, -1, 0}});
+    CHECK(near(right.x, 1.f, 5e-3f) && right.y == 0.f);
+    CHECK(near(left.y, 1.f, 5e-3f) && left.x == 0.f);
+}
+
 int main()
 {
     test_tree_matches_brute_force();
@@ -187,6 +252,10 @@ int main()
     test_image_orientation();
     test_scene_matches_plate();
     test_objects_sit_on_caps();
+    test_noise();
+    test_marble_is_plausible_and_varied();
+    test_shaft_is_ribbed();
+    test_solid_texture_and_relief();
     std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

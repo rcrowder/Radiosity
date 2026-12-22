@@ -23,6 +23,10 @@ struct Material {
     bool  fill_lit{false};                         // also lit by World::fills
     Vec3  specular{};                              // highlight colour (Blinn-Phong)
     float shininess{1.f};
+    // Optional solid textures, as functions of position: `texture` replaces
+    // `diffuse`, and the slope of `relief` tilts the normal (bump mapping).
+    Vec3  (*texture)(const Vec3&){nullptr};
+    float (*relief)(const Vec3&){nullptr};
 };
 
 struct PointLight { Vec3 position, colour; };      // no falloff with distance

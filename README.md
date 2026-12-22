@@ -47,7 +47,7 @@ make
 ./radiosity -r             # shorthand for --raytrace
 ```
 
-`--raytrace` recreates the ray-traced image by James Arvo and David Kirk (1988) that appears on the cover and in the colour plates of *An Introduction to Ray Tracing*. It runs on the CPU, opens no window, and ignores the other options. The camera, lamp, columns and object poses were fitted to measurements of the printed plate. The marble texture and ribbed shafts are not done yet.
+`--raytrace` recreates the ray-traced image by James Arvo and David Kirk (1988) that appears on the cover and in the colour plates of *An Introduction to Ray Tracing*. It runs on the CPU, opens no window, and ignores the other options. The camera, lamp, columns and object poses were fitted to measurements of the printed plate. The marble is a solid texture: Perlin noise evaluated in space, for both colour and surface relief.
 
 `--columns` replaces the Cornell Box with a scene modelled on the Arvo & Kirk image from the cover of *An Introduction to Ray Tracing* (Glassner 1989): two rows of three stone columns on a blue floor, topped by the five Platonic solids and the Utah teapot. Surfaces are diffuse, so the original's mirror reflections are not reproduced. `--teapot` has no effect in this scene.
 
@@ -94,6 +94,8 @@ src/
   columns.h / columns.cpp     – columns scene: floor, lamp, columns, objects, camera
   raytrace.h / .cpp           – Whitted-style CPU ray tracer with a bounding-box tree
   plate_scene.h / .cpp        – "The six platonic solids" scene for the ray tracer
+  marble.h / marble.cpp       – solid marble texture and relief
+  noise.h / noise.cpp         – Perlin gradient noise
   ppm.h / ppm.cpp             – PPM image writer
   memory_check.h / .cpp       – refuses solves that would not fit in memory
   main.cpp                    – entry point: build scene, mesh, solve, open window
@@ -134,6 +136,9 @@ A quantitative region-by-region analysis comparing `output.ppm` against `Cornell
 - Cohen, M. F., Chen, S. E., Wallace, J. R., & Greenberg, D. P. (1988). *A progressive refinement approach to fast radiosity image generation.* SIGGRAPH '88.
 - Lischinski, D., Tampieri, F., & Greenberg, D. P. (1992). *Discontinuity meshing for accurate radiosity.* IEEE Computer Graphics and Applications, 12(6), 25–39.
 - Whitted, T. (1980). *An improved illumination model for shaded display.* Communications of the ACM, 23(6), 343–349.
+- Perlin, K. (1985). *An image synthesizer.* SIGGRAPH '85.
+- Perlin, K. (2002). *Improving noise.* SIGGRAPH '02.
+- Blinn, J. F. (1978). *Simulation of wrinkled surfaces.* SIGGRAPH '78.
 - Shepard, D. (1968). *A two-dimensional interpolation function for irregularly spaced data.* Proc. 23rd ACM National Conference, pp. 517–524. DOI:10.1145/800186.810616
 - Sutherland, I. E., & Hodgman, G. W. (1974). *Reentrant polygon clipping.* Communications of the ACM, 17(1), 32–42.
 - Cyrus, M., & Beck, J. (1978). *Generalized two- and three-dimensional clipping.* Computers & Graphics, 3(1), 23–28.

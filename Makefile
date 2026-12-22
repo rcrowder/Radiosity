@@ -17,7 +17,9 @@ SRC = src/main.cpp \
       src/memory_check.cpp \
       src/ppm.cpp \
       src/raytrace.cpp \
-      src/plate_scene.cpp
+      src/plate_scene.cpp \
+      src/noise.cpp \
+      src/marble.cpp
 
 OBJDIR = obj
 OBJ    = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(SRC))
@@ -38,7 +40,8 @@ MEMORY_TEST_SRC    = tests/test_memory_check.cpp src/memory_check.cpp
 
 RAYTRACE_TEST_TARGET = tests/test_raytrace
 RAYTRACE_TEST_SRC    = tests/test_raytrace.cpp src/raytrace.cpp src/plate_scene.cpp \
-                       src/scene.cpp src/platonic.cpp src/teapot.cpp
+                       src/scene.cpp src/platonic.cpp src/teapot.cpp \
+                       src/noise.cpp src/marble.cpp
 
 .PHONY: all clean test
 

@@ -22,6 +22,7 @@ RayTrace::Camera camera();                         // for a square image
 
 Vec3 baseTop(int slot);                            // centre of a base slab's top
 Vec3 capTop(int slot);                             // centre of the surface objects sit on
+float shaftRadius(float angle);                    // ribbed outline, angle in radians
 std::vector<std::array<Vec3, 3>> objectTriangles(int slot);
 
 } // namespace PlateScene

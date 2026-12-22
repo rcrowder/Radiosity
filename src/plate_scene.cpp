@@ -1,4 +1,5 @@
 #include "plate_scene.h"
+#include "marble.h"
 #include "platonic.h"
 #include "teapot.h"
 
@@ -19,7 +20,8 @@ static constexpr float HEIGHT[] = {1.9498f, 2.6616f};   // front row, back row
 static constexpr float BASE_H   = 0.2706f;
 static constexpr float CAP_H    = 0.1862f;
 static constexpr float SHAFT_R  = 0.47f;
-static constexpr int   SHAFT_SIDES = 64;
+static constexpr int   RIBS       = 28;
+static constexpr int   RIB_SIDES  = 10;
 
 // ---- Floor: stops in a straight edge behind the columns --------------------
 static constexpr float FLOOR_BACK  = -6.0f;
@@ -139,13 +141,27 @@ static void addSlab(RayTrace::World& w, Vec3 bottom, float thickness, int materi
     addQuad(w, {x1,y0,z0}, {x1,y1,z0}, {x1,y1,z1}, {x1,y0,z1}, material);
 }
 
+// The shaft is a ring of touching half-round ribs, like a bundle of reeds.
+float shaftRadius(float angle)
+{
+    const float step = 2.f * std::acos(-1.f) / RIBS;
+    const float off  = std::remainder(angle, step);          // from the nearest rib's middle
+    // A circle of radius r centred at distance c from the axis, just touching
+    // its neighbours, with its outermost point at SHAFT_R.
+    const float k = std::sin(step * 0.5f);
+    const float c = SHAFT_R / (1.f + k), r = c * k;
+    const float side = c * std::sin(off);
+    return c * std::cos(off) + std::sqrt(std::max(0.f, r * r - side * side));
+}
+
 static void addShaft(RayTrace::World& w, Vec3 base, float y0, float y1, int material)
 {
     auto rim = [&](int side, float y) -> Vec3 {
-        const float a = 2.f * std::acos(-1.f) * side / SHAFT_SIDES;
-        return {base.x + SHAFT_R * std::sin(a), y, base.z + SHAFT_R * std::cos(a)};
+        const float a = 2.f * std::acos(-1.f) * side / (RIBS * RIB_SIDES);
+        const float r = shaftRadius(a);
+        return {base.x + r * std::sin(a), y, base.z + r * std::cos(a)};
     };
-    for (int s = 0; s < SHAFT_SIDES; ++s)
+    for (int s = 0; s < RIBS * RIB_SIDES; ++s)
         addQuad(w, rim(s, y0), rim(s + 1, y0), rim(s + 1, y1), rim(s, y1), material);
 }
 
@@ -153,7 +169,10 @@ RayTrace::World buildWorld()
 {
     RayTrace::World w;
     // Colours are linear, chosen by eye against the plate.
-    const int stone = w.addMaterial({{0.50f, 0.43f, 0.32f}, {}, false});
+    RayTrace::Material marble;
+    marble.texture = Marble::colour;
+    marble.relief  = Marble::height;
+    const int stone = w.addMaterial(marble);
     const int floor = w.addMaterial({{0.006f, 0.075f, 0.22f}, {0.f, 0.36f, 0.95f}, false});
     const int metal = w.addMaterial({{0.10f, 0.13f, 0.14f}, {0.62f, 0.50f, 0.42f}, true,
                                       {0.80f, 0.86f, 0.78f}, 6.f});
