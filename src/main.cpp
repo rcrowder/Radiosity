@@ -1,6 +1,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
+#include <thread>
 #include <GL/glut.h>
 #include "scene.h"
 #include "hemicube.h"
@@ -10,6 +12,9 @@
 #include "teapot.h"
 #include "columns.h"
 #include "memory_check.h"
+#include "plate_scene.h"
+#include "ppm.h"
+#include "raytrace.h"
 
 static Scene g_scene;
 static bool  g_save_next_frame = true;   // auto-save on the first rendered frame
@@ -66,6 +71,19 @@ static void keyboard(unsigned char key, int /*x*/, int /*y*/)
     }
 }
 
+// Ray trace the Arvo & Kirk plate to output.ppm.  Needs no window.
+static int rayTracePlate()
+{
+    constexpr int SIZE = 1000, SAMPLES = 4;
+    const int threads = std::max(1u, std::thread::hardware_concurrency());
+    std::printf("Ray tracing \"The six platonic solids\" (Arvo & Kirk 1988), %dx%d...\n", SIZE, SIZE);
+    const auto image = RayTrace::render(PlateScene::buildWorld(), PlateScene::camera(),
+                                        SIZE, SIZE, SAMPLES, threads);
+    if (!Ppm::write("output.ppm", SIZE, SIZE, image.data())) return EXIT_FAILURE;
+    std::printf("Image saved to 'output.ppm'\n");
+    return EXIT_SUCCESS;
+}
+
 int main(int argc, char** argv)
 {
     // Parse flags before passing argc/argv to GLUT
@@ -86,6 +104,9 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--columns") == 0 ||
             std::strcmp(argv[i], "-C") == 0)
             use_columns = true;
+        if (std::strcmp(argv[i], "--raytrace") == 0 ||
+            std::strcmp(argv[i], "-r") == 0)
+            return rayTracePlate();
     }
 
     // Build scene
