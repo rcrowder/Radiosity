@@ -1,5 +1,7 @@
 #include "teapot.h"
 
+#include <algorithm>
+
 /*
  * Utah Teapot — captured triangle mesh
  * ----------------------------------------
@@ -83,6 +85,68 @@ void addToScene(Scene&  scene,
         // that the patch normal points outwards.
         scene.addPatch(v0, v2, v1, v1, black, reflectance, face_id);
     }
+}
+
+// ---- Retessellation --------------------------------------------------------
+// The capture holds each bicubic patch as a grid of 7×7 quads, evaluated at
+// even parameter steps.  A cubic is fixed by any four of its points, so four
+// rows and columns of the grid give back the exact patch.
+
+static constexpr int GRID    = 7;                  // quads per side in the capture
+static constexpr int PATCHES = 32;
+static constexpr int KEY[4]  = {0, 2, 5, 7};       // grid lines used to rebuild a patch
+
+// Lagrange weights of the four key lines at parameter t in [0, 1].
+static std::array<float, 4> cubicWeights(float t)
+{
+    std::array<float, 4> w{};
+    for (int i = 0; i < 4; ++i) {
+        w[i] = 1.f;
+        for (int j = 0; j < 4; ++j)
+            if (j != i) w[i] *= (t * GRID - KEY[j]) / static_cast<float>(KEY[i] - KEY[j]);
+    }
+    return w;
+}
+
+// Captured point on grid line `row` (along) and `col` (around) of a patch.
+static Vec3 captured(int patch, int row, int col)
+{
+    // Quads run along each row; quad (r, c) is triangles (a, b, c') (a, c', d) with
+    // a = (r, c), b = (r+1, c), c' = (r+1, c+1), d = (r, c+1).
+    const int r = std::min(row, GRID - 1), c = std::min(col, GRID - 1);
+    const int triangle = patch * 2 * GRID * GRID + 2 * (r * GRID + c);
+    const int corner   = (row > r) ? (col > c ? 2 : 1) : (col > c ? 5 : 0);
+    const float* v = TEAPOT_TRIS[triangle * 3 + corner];
+    return {v[0], v[1], v[2]};
+}
+
+std::vector<std::array<Vec3, 3>> tessellate(int around, int along)
+{
+    static_assert(TEAPOT_NTRIS == PATCHES * 2 * GRID * GRID, "unexpected teapot capture");
+    std::vector<std::array<Vec3, 3>> out;
+    for (int patch = 0; patch < PATCHES; ++patch) {
+        auto point = [&](int row, int col) {
+            const auto wr = cubicWeights(static_cast<float>(row) / along);
+            const auto wc = cubicWeights(static_cast<float>(col) / around);
+            Vec3 p;
+            for (int i = 0; i < 4; ++i)
+                for (int j = 0; j < 4; ++j)
+                    p += captured(patch, KEY[i], KEY[j]) * (wr[i] * wc[j]);
+            return p;
+        };
+        // The capture is wound clockwise from outside, so reverse each triangle.
+        auto add = [&](const Vec3& a, const Vec3& b, const Vec3& c) {
+            if ((b - a).cross(c - a).length() > 1e-7f) out.push_back({a, c, b});
+        };
+        for (int r = 0; r < along; ++r)
+            for (int c = 0; c < around; ++c) {
+                const Vec3 p00 = point(r, c), p10 = point(r + 1, c),
+                           p11 = point(r + 1, c + 1), p01 = point(r, c + 1);
+                add(p00, p10, p11);
+                add(p00, p11, p01);
+            }
+    }
+    return out;
 }
 
 } // namespace Teapot

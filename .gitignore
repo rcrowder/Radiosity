@@ -5,6 +5,7 @@ tests/test_discmesh
 tests/test_columns
 tests/test_radiosity
 tests/test_memory_check
+tests/test_raytrace
 tools/extract_teapot
 
 # Rendered output
