@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <unordered_map>
 #include <array>
@@ -10,6 +11,7 @@
 #include <GL/glext.h>
 #include <GL/glut.h>
 #include "render.h"
+#include "ppm.h"
 
 /*
  * OpenGL renderer with Reinhard tone-mapping + gamma correction.
@@ -347,17 +349,11 @@ void saveScreenshot(const Scene& scene, const char* filename, int w, int h)
         return;
     }
 
-    std::FILE* f = std::fopen(filename, "wb");
-    if (!f) {
-        std::fprintf(stderr, "saveScreenshot: cannot open '%s' for writing\n", filename);
-        return;
-    }
-    std::fprintf(f, "P6\n%d %d\n255\n", w, h);
-    // Write rows top-to-bottom (flip the bottom-left GL origin)
-    for (int y = h - 1; y >= 0; --y)
-        std::fwrite(&pixels[static_cast<std::size_t>(y * w * 3)], 3,
-                    static_cast<std::size_t>(w), f);
-    std::fclose(f);
+    // OpenGL's first row is the bottom one; image files start at the top.
+    const std::size_t row = static_cast<std::size_t>(w) * 3;
+    for (int y = 0; y < h / 2; ++y)
+        std::swap_ranges(&pixels[y * row], &pixels[y * row] + row, &pixels[(h - 1 - y) * row]);
+    if (!Ppm::write(filename, w, h, pixels.data())) return;
     std::printf("Screenshot saved to '%s' (%dx%d)\n", filename, w, h);
 }
 
